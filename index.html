@@ -1,0 +1,958 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>巡检提交单机演示版</title>
+<style>
+  :root{
+    --bg:#e8ecea; --phone:#f4f6f5; --card:#ffffff; --ink:#17211c; --sub:#68756e;
+    --line:#e2e8e4; --brand:#0a7d4f; --brand-deep:#075f3c; --brand-soft:#e3f2ea;
+    --warn:#c2410c; --warn-soft:#fdeee4; --amber:#b45309; --amber-soft:#fdf3e0;
+    --nav:#ffffff; --field:#f7f9f8; --shadow:0 18px 50px rgba(20,40,30,.18);
+    --radius:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0c100e; --phone:#121714; --card:#1b221e; --ink:#e8efea; --sub:#9db0a4;
+      --line:#2a332d; --brand:#2fbf82; --brand-deep:#2fbf82; --brand-soft:#173528;
+      --warn:#fb923c; --warn-soft:#3a2413; --amber:#fbbf24; --amber-soft:#38300f;
+      --nav:#171d19; --field:#141a16; --shadow:0 18px 50px rgba(0,0,0,.55);
+    }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    background:var(--bg); color:var(--ink);
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,input,select,textarea{font:inherit;color:inherit}
+  button{cursor:pointer;border:none;background:none;min-height:36px}
+  svg{display:block}
+
+  /* ---------- stage: phone + desktop side notes ---------- */
+  .stage{display:flex;gap:44px;align-items:center;justify-content:center;min-height:100dvh;padding:24px}
+  .side{display:none;max-width:340px}
+  @media (min-width:920px){ .side{display:block} }
+  .side h1{font-size:30px;line-height:1.25;margin:0 0 12px;letter-spacing:.01em}
+  .side p{color:var(--sub);line-height:1.7;margin:0 0 22px;font-size:15px}
+  .side ol{margin:0;padding:0;list-style:none;counter-reset:step}
+  .side li{counter-increment:step;display:flex;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:14.5px;line-height:1.55}
+  .side li::before{content:counter(step);flex:0 0 24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .side li b{display:block;font-size:15px}
+  .side li span{color:var(--sub)}
+  .side .note{margin-top:20px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;font-size:13.5px;line-height:1.65;color:var(--sub)}
+  .side .note b{color:var(--ink)}
+
+  /* ---------- phone shell ---------- */
+  .phone{
+    position:relative;width:min(420px,100%);height:min(880px,calc(100dvh - 48px));
+    background:var(--phone);border-radius:38px;box-shadow:var(--shadow);
+    border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;flex:0 0 auto;
+  }
+  @media (max-width:560px){
+    .stage{padding:0}
+    .phone{width:100%;height:100dvh;border-radius:0;border:none;box-shadow:none}
+  }
+  .statusbar{display:flex;justify-content:space-between;align-items:center;padding:12px 22px 4px;font-size:13px;font-weight:600}
+  .statusbar .icons{display:flex;gap:6px;align-items:center;color:var(--ink)}
+  .navbar{display:flex;align-items:center;justify-content:center;position:relative;padding:8px 16px 10px}
+  .navbar h2{margin:0;font-size:17px;font-weight:700}
+  .navbar .capsule{position:absolute;right:14px;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:999px;padding:5px 12px;background:var(--card);color:var(--sub)}
+  .screen{flex:1;overflow-y:auto;padding:6px 16px 20px;scrollbar-width:none}
+  .screen::-webkit-scrollbar{display:none}
+  .view{display:none}
+  .view.active{display:block}
+
+  /* ---------- shared bits ---------- */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+  .pill.ok{background:var(--brand-soft);color:var(--brand-deep)}
+  .pill.bad{background:var(--warn-soft);color:var(--warn)}
+  .pill.wait{background:var(--amber-soft);color:var(--amber)}
+  .pill.grey{background:var(--field);color:var(--sub);border:1px solid var(--line)}
+  .sec-title{display:flex;align-items:baseline;justify-content:space-between;margin:20px 2px 10px}
+  .sec-title h3{margin:0;font-size:16px}
+  .sec-title span{font-size:12.5px;color:var(--sub)}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border-radius:14px;font-size:16px;font-weight:700;background:var(--brand);color:#fff;transition:opacity .15s}
+  .btn:active{opacity:.82}
+  .btn.ghost{background:var(--card);color:var(--brand-deep);border:1.5px solid var(--brand)}
+  .btn.plain{background:var(--field);color:var(--ink);border:1px solid var(--line);font-weight:600}
+  .empty{text-align:center;color:var(--sub);padding:34px 16px;font-size:14px;line-height:1.7}
+  .empty svg{margin:0 auto 10px;opacity:.45}
+
+  /* ---------- home ---------- */
+  .hero{background:var(--brand-deep);color:#fff;border-radius:20px;padding:18px;position:relative;overflow:hidden}
+  @media (prefers-color-scheme: dark){ .hero{background:#0d3d28} }
+  .hero .date{font-size:13px;opacity:.85}
+  .hero .big{font-size:21px;font-weight:700;margin:4px 0 14px}
+  .hero .row{display:flex;align-items:center;gap:16px}
+  .ring{flex:0 0 auto}
+  .hero .nums{display:flex;gap:20px}
+  .hero .nums div b{font-size:20px;display:block;line-height:1.15}
+  .hero .nums div span{font-size:12px;opacity:.85}
+  .dept-scroll{display:flex;gap:8px;flex-wrap:wrap;padding:14px 2px 2px}
+  .chip{flex:0 0 auto;min-height:38px;padding:8px 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--sub)}
+  .chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .task{display:flex;align-items:center;gap:13px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:10px}
+  .task:active{opacity:.85}
+  .task .ic{flex:0 0 44px;height:44px;border-radius:12px;background:var(--brand-soft);color:var(--brand-deep);display:flex;align-items:center;justify-content:center}
+  .task .ic.bad{background:var(--warn-soft);color:var(--warn)}
+  .task .tt{flex:1;min-width:0}
+  .task .tt b{font-size:15.5px;display:block}
+  .task .tt span{font-size:12.5px;color:var(--sub);display:block;margin-top:2px;line-height:1.45}
+  .task .chev{color:var(--sub);flex:0 0 auto}
+
+  /* ---------- form ---------- */
+  .field{margin-bottom:16px}
+  .field label{display:block;font-size:14px;font-weight:700;margin-bottom:8px}
+  .field label i{color:var(--warn);font-style:normal;margin-right:2px}
+  .field label .hint{font-weight:400;color:var(--sub);font-size:12.5px;margin-left:6px}
+  .field select,.field input[type="text"],.field input[type="date"],.field textarea{
+    width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--field);
+    padding:12px 14px;font-size:15px;outline:none;appearance:none;
+  }
+  .field textarea{min-height:84px;resize:vertical;line-height:1.55}
+  .field select:focus,.field input:focus,.field textarea:focus{border-color:var(--brand)}
+  .field .err{display:none;color:var(--warn);font-size:12.5px;margin-top:6px}
+  .field.invalid .err{display:block}
+  .field.invalid select,.field.invalid input,.field.invalid textarea{border-color:var(--warn)}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .seg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .seg button{min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--field);font-size:15px;font-weight:700;color:var(--sub);display:flex;align-items:center;justify-content:center;gap:7px}
+  .seg button.on-ok{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-deep)}
+  .seg button.on-bad{border-color:var(--warn);background:var(--warn-soft);color:var(--warn)}
+  .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .ph{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--field);border:1px solid var(--line)}
+  .ph img,.ph svg{width:100%;height:100%;object-fit:cover}
+  .ph .del{position:absolute;top:5px;right:5px;width:26px;height:26px;min-height:26px;border-radius:50%;background:rgba(10,15,12,.62);color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
+  .ph .tag{position:absolute;left:0;right:0;bottom:0;background:rgba(10,15,12,.55);color:#fff;font-size:10.5px;padding:3px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .add-ph{aspect-ratio:1;border-radius:12px;border:1.5px dashed var(--line);background:var(--field);color:var(--sub);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:12.5px;font-weight:600;width:100%}
+  .photo-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  .photo-actions button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:center;gap:7px}
+  .form-foot{position:sticky;bottom:-20px;margin:18px -16px -20px;padding:12px 16px calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:linear-gradient(transparent,var(--phone) 26%)}
+
+  /* ---------- records ---------- */
+  .search{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px;min-height:46px;color:var(--sub)}
+  .search input{flex:1;border:none;background:none;outline:none;font-size:14.5px;min-height:44px;color:var(--ink)}
+  .filters{display:flex;gap:8px;margin:12px 0 4px;flex-wrap:wrap}
+  .filters .chip{min-height:36px;padding:6px 14px;font-size:13px}
+  .rec{display:flex;gap:13px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:13px;margin-bottom:10px;align-items:center}
+  .rec:active{opacity:.85}
+  .rec .thumb{flex:0 0 62px;width:62px;height:62px;border-radius:11px;overflow:hidden;background:var(--field);border:1px solid var(--line)}
+  .rec .thumb img,.rec .thumb svg{width:100%;height:100%;object-fit:cover}
+  .rec .rt{flex:1;min-width:0}
+  .rec .rt .l1{display:flex;align-items:center;gap:8px}
+  .rec .rt b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rec .rt span{display:block;font-size:12.5px;color:var(--sub);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* ---------- stats ---------- */
+  .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 8px;text-align:center}
+  .stat b{font-size:23px;display:block;line-height:1.15}
+  .stat span{font-size:12px;color:var(--sub)}
+  .stat.bad b{color:var(--warn)}
+  .bar-row{display:flex;align-items:center;gap:11px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .bar-row:last-child{border-bottom:none}
+  .bar-row .nm{flex:0 0 58px;font-weight:600}
+  .bar{flex:1;height:9px;border-radius:99px;background:var(--field);border:1px solid var(--line);overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--brand);border-radius:99px;transition:width .4s}
+  .bar-row .vl{flex:0 0 62px;text-align:right;color:var(--sub);font-size:13px}
+  .miss{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .miss:last-child{border-bottom:none}
+  .miss .grow{flex:1;min-width:0}
+  .miss .grow b{display:block;font-size:14.5px}
+  .miss .grow span{font-size:12.5px;color:var(--sub)}
+  .miss .go{min-height:38px;padding:7px 14px;border-radius:999px;background:var(--brand-soft);color:var(--brand-deep);font-weight:700;font-size:13px;flex:0 0 auto}
+
+  /* ---------- mine ---------- */
+  .profile{display:flex;align-items:center;gap:14px}
+  .avatar{flex:0 0 56px;width:56px;height:56px;border-radius:50%;background:var(--brand);color:#fff;font-size:22px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .profile b{font-size:17px;display:block}
+  .profile span{font-size:13px;color:var(--sub)}
+  .menu{padding:4px 16px}
+  .menu button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:15px 0;border-bottom:1px solid var(--line);font-size:15px;font-weight:600;min-height:52px}
+  .menu button:last-child{border-bottom:none}
+  .menu button .grow{flex:1}
+  .menu button .val{color:var(--sub);font-weight:400;font-size:13px}
+  .menu button.danger{color:var(--warn)}
+  .demo-note{font-size:12.5px;color:var(--sub);line-height:1.7;margin:16px 4px 0}
+
+  /* ---------- tab bar ---------- */
+  .tabbar{display:flex;background:var(--nav);border-top:1px solid var(--line);padding:6px 8px calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0 2px;font-size:11.5px;color:var(--sub);font-weight:600;border-radius:12px;position:relative;min-height:52px}
+  .tab.on{color:var(--brand-deep)}
+  .tab .dot{position:absolute;top:4px;right:calc(50% - 20px);min-width:17px;height:17px;border-radius:99px;background:var(--warn);color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px}
+
+  /* ---------- overlay screens ---------- */
+  .overlay{position:absolute;inset:0;background:var(--phone);z-index:20;display:none;flex-direction:column}
+  .overlay.open{display:flex}
+  .ov-head{display:flex;align-items:center;padding:14px 12px 8px;position:relative}
+  .ov-head h2{margin:0;font-size:17px;flex:1;text-align:center}
+  .ov-head .back{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+  .ov-head .spacer{width:40px}
+  .ov-body{flex:1;overflow-y:auto;padding:8px 16px 24px;scrollbar-width:none}
+  .ov-body::-webkit-scrollbar{display:none}
+  .kv{display:flex;justify-content:space-between;gap:18px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+  .kv:last-child{border-bottom:none}
+  .kv span{color:var(--sub);flex:0 0 auto}
+  .kv b{text-align:right;font-weight:600;word-break:break-all}
+  .detail-photos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .detail-photos .ph{aspect-ratio:4/3}
+  .success-wrap{text-align:center;padding:34px 6px 6px}
+  .success-ic{width:78px;height:78px;border-radius:50%;background:var(--brand-soft);color:var(--brand-deep);display:flex;align-items:center;justify-content:center;margin:0 auto 16px}
+  .success-wrap h3{margin:0 0 6px;font-size:21px}
+  .success-wrap p{margin:0;color:var(--sub);font-size:14px;line-height:1.65}
+  .toast{position:absolute;left:50%;bottom:104px;transform:translate(-50%,16px);background:rgba(15,22,18,.92);color:#fff;font-size:14px;font-weight:600;padding:11px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:.25s;z-index:40;max-width:86%;text-align:center}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <aside class="side" aria-label="演示说明">
+    <h1>巡检提交<br>手机单机演示版</h1>
+    <p>先不上线，在这一台手机里把界面和流程走通。正式版做成微信小程序后，每个人打开就是这一套操作。</p>
+    <ol>
+      <li><div><b>今日巡检</b><span>按部门看今天要交的项目，哪些还没交一眼能看清。</span></div></li>
+      <li><div><b>点项目提交</b><span>部门、项目、日期自动带好，拍照、选正常或异常，提交。</span></div></li>
+      <li><div><b>记录可查</b><span>自己交过的都在记录里，可按部门、异常筛选，点开看照片。</span></div></li>
+      <li><div><b>统计看漏交</b><span>各部门完成率、未提交清单、异常清单，还能导出表格。</span></div></li>
+    </ol>
+    <div class="note"><b>演示说明：</b>里面是示例部门和项目，提交的记录只留在这次打开的页面里，刷新就恢复示例数据。正式版会换成你们真实的部门、项目，并汇总到后台。</div>
+  </aside>
+
+  <div class="phone" id="phone">
+    <div class="statusbar" aria-hidden="true">
+      <span id="clock">09:41</span>
+      <span class="icons">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.5" y="5" width="3" height="6" rx="1"/><rect x="9" y="2.5" width="3" height="8.5" rx="1"/><rect x="13.5" y="0" width="3" height="11" rx="1" opacity=".35"/></svg>
+        <svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x=".5" y=".5" width="21" height="11" rx="3.5" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="15" height="8" rx="2" fill="currentColor"/><path d="M23.5 4v4a2.2 2.2 0 0 0 0-4Z" fill="currentColor" opacity=".4"/></svg>
+      </span>
+    </div>
+    <div class="navbar">
+      <h2 id="navTitle">今日巡检</h2>
+      <span class="capsule" aria-hidden="true">
+        <svg width="18" height="5" viewBox="0 0 18 5" fill="currentColor"><circle cx="2.5" cy="2.5" r="2"/><circle cx="9" cy="2.5" r="2"/><circle cx="15.5" cy="2.5" r="2"/></svg>
+        <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7.5" cy="7.5" r="5.6"/><circle cx="7.5" cy="7.5" r="1.7" fill="currentColor" stroke="none"/></svg>
+      </span>
+    </div>
+
+    <main class="screen" id="screen">
+      <!-- ===== 今日巡检 ===== -->
+      <section class="view active" id="view-home">
+        <div class="hero">
+          <div class="date" id="heroDate"></div>
+          <div class="big" id="heroGreet">今天的巡检，交了吗？</div>
+          <div class="row">
+            <svg class="ring" width="74" height="74" viewBox="0 0 74 74">
+              <circle cx="37" cy="37" r="31" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="7"/>
+              <circle id="ringArc" cx="37" cy="37" r="31" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-dasharray="194.8" stroke-dashoffset="194.8" transform="rotate(-90 37 37)"/>
+              <text id="ringTxt" x="37" y="42" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">0%</text>
+            </svg>
+            <div class="nums">
+              <div><b id="nTotal">0</b><span>今日项目</span></div>
+              <div><b id="nDone">0</b><span>已提交</span></div>
+              <div><b id="nLeft">0</b><span>未提交</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dept-scroll" id="deptChips" role="tablist" aria-label="按部门筛选"></div>
+
+        <div class="sec-title"><h3 id="taskTitle">全部部门 · 今日项目</h3><span>点项目即可提交</span></div>
+        <div id="taskList"></div>
+      </section>
+
+      <!-- ===== 提交 ===== -->
+      <section class="view" id="view-submit">
+        <form id="submitForm" novalidate>
+          <div class="card">
+            <div class="two">
+              <div class="field" id="f-dept">
+                <label for="inDept"><i>*</i>部门</label>
+                <select id="inDept"></select>
+                <div class="err">请选择部门</div>
+              </div>
+              <div class="field" id="f-proj">
+                <label for="inProj"><i>*</i>巡检项目</label>
+                <select id="inProj"></select>
+                <div class="err">请选择巡检项目</div>
+              </div>
+            </div>
+            <div class="two">
+              <div class="field" id="f-date">
+                <label for="inDate"><i>*</i>巡检日期</label>
+                <input type="date" id="inDate" />
+                <div class="err">请选择日期</div>
+              </div>
+              <div class="field" id="f-user">
+                <label for="inUser"><i>*</i>提交人</label>
+                <input type="text" id="inUser" placeholder="填写姓名" autocomplete="name" />
+                <div class="err">请填写提交人姓名</div>
+              </div>
+            </div>
+            <div class="field" id="f-place" style="margin-bottom:2px">
+              <label for="inPlace">巡检地点<span class="hint">选填，如：1号车间东侧</span></label>
+              <input type="text" id="inPlace" placeholder="填写具体位置" />
+            </div>
+          </div>
+
+          <div class="sec-title"><h3>巡检结果</h3></div>
+          <div class="seg" role="radiogroup" aria-label="巡检结果">
+            <button type="button" id="segOk" aria-pressed="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>正常
+            </button>
+            <button type="button" id="segBad" aria-pressed="false">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.4" r=".4" fill="currentColor"/></svg>异常
+            </button>
+          </div>
+
+          <div class="field" id="f-desc" style="margin-top:16px">
+            <label for="inDesc">问题说明<span class="hint" id="descHint">正常可不填</span></label>
+            <textarea id="inDesc" placeholder="例如：通道堆放纸箱，已通知清理"></textarea>
+            <div class="err">选了异常，请填写问题说明</div>
+          </div>
+
+          <div class="field" id="f-photos">
+            <label><i>*</i>巡检照片<span class="hint" id="photoCount">至少 1 张，最多 6 张</span></label>
+            <div class="photos" id="photoGrid"></div>
+            <div class="photo-actions">
+              <button type="button" id="btnCamera">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.6"/></svg>
+                拍照
+              </button>
+              <button type="button" id="btnAlbum">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="m4.5 18 5-5 3.5 3.5L16.5 13l3 3.5"/></svg>
+                从相册选
+              </button>
+            </div>
+            <button type="button" id="btnSample" style="width:100%;min-height:40px;color:var(--brand-deep);font-weight:600;font-size:13.5px">没有现成照片？点这里加一张示例照片试流程</button>
+            <div class="err">请至少添加 1 张巡检照片</div>
+            <input type="file" id="fileCamera" accept="image/*" capture="environment" hidden />
+            <input type="file" id="fileAlbum" accept="image/*" multiple hidden />
+          </div>
+
+          <div class="form-foot">
+            <button type="submit" class="btn">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 10.5 13.5"/><path d="M21 3 14 21l-3.5-7.5L3 10 21 3Z"/></svg>
+              提交巡检
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ===== 记录 ===== -->
+      <section class="view" id="view-records">
+        <div class="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.6-4.6"/></svg>
+          <input type="text" id="recSearch" placeholder="搜索项目、部门、提交人" />
+        </div>
+        <div class="filters" id="recFilters"></div>
+        <div class="sec-title"><h3>提交记录</h3><span id="recCount"></span></div>
+        <div id="recList"></div>
+      </section>
+
+      <!-- ===== 统计 ===== -->
+      <section class="view" id="view-stats">
+        <div class="stat-grid">
+          <div class="stat"><b id="sRate">0%</b><span>今日完成率</span></div>
+          <div class="stat"><b id="sLeft">0</b><span>今日未提交</span></div>
+          <div class="stat bad"><b id="sBad">0</b><span>异常记录</span></div>
+        </div>
+
+        <div class="sec-title"><h3>各部门今日进度</h3></div>
+        <div class="card" id="deptBars" style="padding:6px 16px"></div>
+
+        <div class="sec-title"><h3>未提交清单</h3><span>可直接点进去补交</span></div>
+        <div class="card" id="missList" style="padding:6px 16px"></div>
+
+        <div class="sec-title"><h3>异常清单</h3><span>需要跟进处理</span></div>
+        <div id="badList"></div>
+
+        <div style="display:grid;gap:10px;margin-top:20px">
+          <button class="btn plain" id="btnExport">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10.5 5 5 5-5"/><path d="M4 20h16"/></svg>
+            导出记录表格（CSV）
+          </button>
+        </div>
+        <p class="demo-note">正式版里，管理员在电脑后台能按日期、部门、项目筛选照片，批量导出 Excel 和照片包；这里先演示手机端看到的统计样子。</p>
+      </section>
+
+      <!-- ===== 我的 ===== -->
+      <section class="view" id="view-mine">
+        <div class="card profile">
+          <div class="avatar" id="avatar">周</div>
+          <div>
+            <b id="profileName">未绑定</b>
+            <span id="profileDept">绑定后提交时自动带出部门和姓名</span>
+          </div>
+        </div>
+
+        <div class="sec-title"><h3>身份绑定</h3><span>正式版首次进入时绑定一次</span></div>
+        <div class="card">
+          <div class="two">
+            <div class="field" style="margin-bottom:12px">
+              <label for="bindDept">我的部门</label>
+              <select id="bindDept"></select>
+            </div>
+            <div class="field" style="margin-bottom:12px">
+              <label for="bindName">我的姓名</label>
+              <input type="text" id="bindName" placeholder="填写姓名" />
+            </div>
+          </div>
+          <button class="btn" id="btnBind" style="min-height:46px">保存绑定</button>
+        </div>
+
+        <div class="sec-title"><h3>常用</h3></div>
+        <div class="card menu">
+          <button id="menuRecords">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h9l4 4v14H6Z"/><path d="M9.5 12h6M9.5 16h6"/></svg>
+            <span class="grow">我的提交记录</span><span class="val" id="menuRecVal"></span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <button id="menuStats">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>
+            <span class="grow">今日统计与漏交</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <button id="menuReset" class="danger">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9a9 9 0 1 1-1 6"/><path d="M3.5 4v5h5"/></svg>
+            <span class="grow">恢复示例数据</span>
+          </button>
+        </div>
+        <p class="demo-note">单机演示版：数据只存在这台手机的这个页面里，不上传、不汇总。确认界面和流程没问题后，再做正式微信小程序版，大家的数据才会汇到一起。</p>
+      </section>
+    </main>
+
+    <nav class="tabbar" id="tabbar" aria-label="主导航"></nav>
+
+    <!-- ===== 详情 ===== -->
+    <div class="overlay" id="ovDetail" role="dialog" aria-label="记录详情">
+      <div class="ov-head">
+        <button class="back" data-close aria-label="返回"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 5-7 7 7 7"/></svg></button>
+        <h2>记录详情</h2><span class="spacer"></span>
+      </div>
+      <div class="ov-body" id="detailBody"></div>
+    </div>
+
+    <!-- ===== 提交成功 ===== -->
+    <div class="overlay" id="ovSuccess" role="dialog" aria-label="提交成功">
+      <div class="ov-head">
+        <span class="spacer"></span><h2>提交结果</h2><span class="spacer"></span>
+      </div>
+      <div class="ov-body">
+        <div class="success-wrap">
+          <div class="success-ic">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          </div>
+          <h3>提交成功</h3>
+          <p id="successText"></p>
+        </div>
+        <div class="card" id="successCard" style="margin-top:20px;padding:6px 16px"></div>
+        <div style="display:grid;gap:10px;margin-top:20px">
+          <button class="btn" id="btnSuccHome">返回今日巡检</button>
+          <button class="btn ghost" id="btnSuccRecords">查看提交记录</button>
+          <button class="btn plain" id="btnSuccAgain">继续提交下一项</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var esc = function(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); };
+
+  /* ---------- 示例照片（插画示意，正式版为实拍照片） ---------- */
+  function scene(kind){
+    var sky="#dcebe2", wall="#b9cec0", floor="#8fae9b", dark="#33513f", acc="#0a7d4f", red="#c2410c";
+    var base = '<rect width="200" height="200" fill="'+sky+'"/><rect y="140" width="200" height="60" fill="'+floor+'"/>';
+    var body = "";
+    if(kind==="exit"){
+      body = '<rect x="55" y="35" width="90" height="112" rx="4" fill="'+wall+'"/><rect x="66" y="58" width="30" height="89" fill="'+dark+'"/><rect x="104" y="58" width="30" height="89" fill="'+dark+'"/>'
+        +'<rect x="70" y="40" width="60" height="15" rx="3" fill="'+acc+'"/><path d="M88 47.5h18m0 0-5-4m5 4-5 4" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/>'
+        +'<path d="M40 147h120" stroke="'+dark+'" stroke-width="3" stroke-dasharray="8 6"/>';
+    } else if(kind==="gauge"){
+      body = '<rect x="38" y="45" width="124" height="102" rx="10" fill="'+wall+'"/><circle cx="100" cy="92" r="34" fill="#fff" stroke="'+dark+'" stroke-width="4"/>'
+        +'<path d="M76 108a30 30 0 0 1 48 0" fill="none" stroke="'+acc+'" stroke-width="5" stroke-linecap="round"/>'
+        +'<path d="M100 92 116 76" stroke="'+red+'" stroke-width="4" stroke-linecap="round"/><circle cx="100" cy="92" r="5" fill="'+dark+'"/>'
+        +'<rect x="72" y="130" width="56" height="8" rx="4" fill="'+dark+'" opacity=".55"/>';
+    } else if(kind==="shelf"){
+      body = '<rect x="30" y="38" width="140" height="8" fill="'+dark+'"/><rect x="30" y="88" width="140" height="8" fill="'+dark+'"/><rect x="30" y="138" width="140" height="8" fill="'+dark+'"/>'
+        +'<rect x="36" y="38" width="7" height="108" fill="'+dark+'"/><rect x="157" y="38" width="7" height="108" fill="'+dark+'"/>'
+        +'<rect x="52" y="56" width="34" height="32" fill="#d9a45b"/><rect x="96" y="56" width="34" height="32" fill="#c98d45"/>'
+        +'<rect x="52" y="106" width="34" height="32" fill="#c98d45"/><rect x="96" y="106" width="34" height="32" fill="#d9a45b"/>';
+    } else if(kind==="ext"){
+      body = '<rect x="52" y="30" width="96" height="118" rx="6" fill="'+wall+'"/><rect x="62" y="42" width="76" height="94" rx="4" fill="#eef4f0"/>'
+        +'<path d="M94 78v-8a6 6 0 0 1 12 0v8" fill="none" stroke="'+dark+'" stroke-width="5"/>'
+        +'<rect x="82" y="78" width="36" height="52" rx="12" fill="'+red+'"/><rect x="90" y="94" width="20" height="18" rx="2" fill="#fff"/>'
+        +'<path d="M106 66c10-4 16 2 18 10" fill="none" stroke="'+dark+'" stroke-width="5" stroke-linecap="round"/>';
+    } else if(kind==="panel"){
+      body = '<rect x="58" y="28" width="84" height="122" rx="7" fill="'+wall+'"/><rect x="68" y="40" width="64" height="30" rx="4" fill="#fff"/>'
+        +'<circle cx="82" cy="55" r="6" fill="'+acc+'"/><circle cx="100" cy="55" r="6" fill="#d9a45b"/><circle cx="118" cy="55" r="6" fill="'+red+'"/>'
+        +'<rect x="72" y="84" width="24" height="14" rx="3" fill="'+dark+'"/><rect x="104" y="84" width="24" height="14" rx="3" fill="'+dark+'"/>'
+        +'<rect x="72" y="108" width="24" height="14" rx="3" fill="'+dark+'"/><rect x="104" y="108" width="24" height="14" rx="3" fill="'+dark+'" opacity=".45"/>'
+        +'<path d="M100 122l-7 14h6l-3 10 12-15h-7l4-9Z" fill="#d9a45b"/>';
+    } else {
+      body = '<rect x="30" y="52" width="140" height="10" rx="5" fill="'+dark+'"/><rect x="44" y="62" width="8" height="82" fill="'+dark+'"/><rect x="148" y="62" width="8" height="82" fill="'+dark+'"/>'
+        +'<circle cx="76" cy="38" r="13" fill="#7fb8d8"/><path d="M64 52c3-8 21-8 24 0Z" fill="#5b97b8"/>'
+        +'<rect x="108" y="30" width="30" height="22" rx="4" fill="#d9a45b"/><path d="M40 160h120" stroke="'+dark+'" stroke-width="3" stroke-dasharray="8 6" opacity=".6"/>';
+    }
+    return '<svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'+base+body+'</svg>';
+  }
+  var SCENE_BY_PROJ = {"消防通道":"exit","设备点检":"gauge","仓库堆放":"shelf","灭火器检查":"ext","配电箱巡检":"panel","卫生区域":"clean"};
+
+  /* ---------- 示例数据 ---------- */
+  var DEPTS = ["生产部","仓储部","设备部","安环部","行政部"];
+  var PROJECTS = ["消防通道","设备点检","卫生区域","灭火器检查","配电箱巡检","仓库堆放"];
+  var today = new Date();
+  function iso(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+  function offset(days){ var d=new Date(today); d.setDate(d.getDate()+days); return iso(d); }
+  var TODAY = iso(today);
+
+  var seedTasks, seedRecords, tasks, records, profile, homeDept, recFilter, formPhotos, formResult, sampleIdx;
+
+  function seed(){
+    seedTasks = [
+      {id:"t1", dept:"生产部", proj:"消防通道", place:"1号车间东侧", freq:"每日 1 次 · 至少 2 张照片"},
+      {id:"t2", dept:"生产部", proj:"设备点检", place:"1号车间产线", freq:"每日 1 次 · 至少 2 张照片"},
+      {id:"t3", dept:"生产部", proj:"卫生区域", place:"车间休息区", freq:"每日 1 次 · 至少 1 张照片"},
+      {id:"t4", dept:"仓储部", proj:"仓库堆放", place:"成品仓 A 区", freq:"每日 1 次 · 至少 2 张照片"},
+      {id:"t5", dept:"仓储部", proj:"消防通道", place:"成品仓南门", freq:"每日 1 次 · 至少 2 张照片"},
+      {id:"t6", dept:"设备部", proj:"配电箱巡检", place:"配电房", freq:"每日 1 次 · 至少 1 张照片"},
+      {id:"t7", dept:"设备部", proj:"设备点检", place:"空压机房", freq:"每日 1 次 · 至少 2 张照片"},
+      {id:"t8", dept:"安环部", proj:"灭火器检查", place:"全厂各点位", freq:"每周 1 次 · 至少 3 张照片"},
+      {id:"t9", dept:"安环部", proj:"消防通道", place:"办公楼楼梯间", freq:"每日 1 次 · 至少 1 张照片"},
+      {id:"t10", dept:"行政部", proj:"卫生区域", place:"办公区、食堂", freq:"每日 1 次 · 至少 1 张照片"}
+    ];
+    seedRecords = [
+      {id:"r1", taskId:"t2", dept:"生产部", proj:"设备点检", date:TODAY, time:"08:12", user:"张师傅", place:"1号车间产线", result:"ok", desc:"", photos:[{kind:"gauge",label:"示例照片"},{kind:"gauge",label:"示例照片"}]},
+      {id:"r2", taskId:"t4", dept:"仓储部", proj:"仓库堆放", date:TODAY, time:"08:40", user:"李姐", place:"成品仓 A 区", result:"bad", desc:"A 区通道边堆放了两排纸箱，占用通道约一半，已通知班组今天中午前清理。", photos:[{kind:"shelf",label:"示例照片"},{kind:"shelf",label:"示例照片"}]},
+      {id:"r3", taskId:"t6", dept:"设备部", proj:"配电箱巡检", date:TODAY, time:"09:05", user:"王工", place:"配电房", result:"ok", desc:"", photos:[{kind:"panel",label:"示例照片"}]},
+      {id:"r4", taskId:null, dept:"安环部", proj:"灭火器检查", date:offset(-1), time:"15:26", user:"赵工", place:"全厂各点位", result:"ok", desc:"", photos:[{kind:"ext",label:"示例照片"},{kind:"ext",label:"示例照片"},{kind:"ext",label:"示例照片"}]},
+      {id:"r5", taskId:null, dept:"生产部", proj:"消防通道", date:offset(-1), time:"08:03", user:"张师傅", place:"1号车间东侧", result:"ok", desc:"", photos:[{kind:"exit",label:"示例照片"},{kind:"exit",label:"示例照片"}]},
+      {id:"r6", taskId:null, dept:"行政部", proj:"卫生区域", date:offset(-1), time:"10:18", user:"小陈", place:"办公区、食堂", result:"bad", desc:"食堂后门地面有油污，已安排保洁处理并复查。", photos:[{kind:"clean",label:"示例照片"}]}
+    ];
+    tasks = JSON.parse(JSON.stringify(seedTasks));
+    records = JSON.parse(JSON.stringify(seedRecords));
+    profile = {dept:"", name:""};
+    homeDept = "全部";
+    recFilter = "全部";
+    formPhotos = [];
+    formResult = "ok";
+    sampleIdx = 0;
+  }
+  seed();
+
+  /* ---------- 工具 ---------- */
+  var toastTimer = null;
+  function toast(msg){
+    var t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2200);
+  }
+  function taskRecord(taskId){
+    for(var i=0;i<records.length;i++){ if(records[i].taskId===taskId && records[i].date===TODAY) return records[i]; }
+    return null;
+  }
+  function fmtDate(s){
+    var p = s.split("-"); return p[0]+"年"+Number(p[1])+"月"+Number(p[2])+"日";
+  }
+  function photoHTML(ph, withDel, idx){
+    var inner = ph.src ? '<img src="'+ph.src+'" alt="巡检照片" />' : scene(ph.kind||"clean");
+    var tag = ph.label ? '<span class="tag">'+esc(ph.label)+'</span>' : "";
+    var del = withDel ? '<button type="button" class="del" data-del="'+idx+'" aria-label="删除这张照片"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>' : "";
+    return '<div class="ph">'+inner+tag+del+'</div>';
+  }
+  function resultPill(r){
+    return r==="bad" ? '<span class="pill bad">异常</span>' : '<span class="pill ok">正常</span>';
+  }
+  var ICONS = {
+    home:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11 12 4l8 7"/><path d="M6 9.5V20h12V9.5"/><path d="m9.5 15.5 2 2 3.5-4"/></svg>',
+    submit:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+    records:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6Z"/><path d="M9.5 12h6M9.5 16h6"/></svg>',
+    stats:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>',
+    mine:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg>',
+    chev:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>',
+    check:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+    warn:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4.5"/></svg>',
+    cam:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.6"/></svg>'
+  };
+  var PROJ_ICON = {
+    "消防通道":'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><circle cx="12.2" cy="12" r="1" fill="currentColor"/><path d="M17.5 8.5 21 12l-3.5 3.5"/></svg>',
+    "设备点检":'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 13l3.5-3.5"/><path d="M9 2.8h6"/></svg>',
+    "卫生区域":'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c2.5 3.2 5.5 6.8 5.5 10.2a5.5 5.5 0 0 1-11 0C6.5 9.8 9.5 6.2 12 3Z"/></svg>',
+    "灭火器检查":'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8V6.5A2.5 2.5 0 0 1 12.5 4h.6"/><rect x="8" y="8" width="8" height="13" rx="3"/><path d="M14.5 5.5c2.6.2 4 1.8 4.5 4"/></svg>',
+    "配电箱巡检":'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12.8 7 10 12h2.4L11.2 17 14 12h-2.4Z"/></svg>',
+    "仓库堆放":'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 12 4l9 5.5V20H3Z"/><path d="M7.5 20v-6h9v6"/></svg>'
+  };
+
+  /* ---------- 导航 ---------- */
+  var TABS = [
+    {id:"home", label:"今日巡检", title:"今日巡检"},
+    {id:"submit", label:"提交", title:"提交巡检"},
+    {id:"records", label:"记录", title:"提交记录"},
+    {id:"stats", label:"统计", title:"巡检统计"},
+    {id:"mine", label:"我的", title:"我的"}
+  ];
+  var currentTab = "home";
+  function renderTabs(){
+    var left = tasks.filter(function(t){ return !taskRecord(t.id); }).length;
+    $("tabbar").innerHTML = TABS.map(function(t){
+      var dot = (t.id==="home" && left>0) ? '<span class="dot">'+left+'</span>' : "";
+      return '<button class="tab'+(t.id===currentTab?" on":"")+'" data-tab="'+t.id+'" aria-label="'+t.label+'">'+ICONS[t.id]+dot+'<span>'+t.label+'</span></button>';
+    }).join("");
+    Array.prototype.forEach.call($("tabbar").querySelectorAll("[data-tab]"), function(b){
+      b.addEventListener("click", function(){ switchTab(b.getAttribute("data-tab")); });
+    });
+  }
+  function switchTab(id){
+    currentTab = id;
+    TABS.forEach(function(t){
+      $("view-"+t.id).classList.toggle("active", t.id===id);
+      if(t.id===id) $("navTitle").textContent = t.title;
+    });
+    $("screen").scrollTop = 0;
+    renderTabs();
+    if(id==="home") renderHome();
+    if(id==="records") renderRecords();
+    if(id==="stats") renderStats();
+    if(id==="mine") renderMine();
+  }
+
+  /* ---------- 首页 ---------- */
+  function renderHome(){
+    var done = tasks.filter(function(t){ return taskRecord(t.id); }).length;
+    var total = tasks.length, left = total - done;
+    var pct = total ? Math.round(done/total*100) : 0;
+    var week = ["周日","周一","周二","周三","周四","周五","周六"][today.getDay()];
+    $("heroDate").textContent = fmtDate(TODAY) + " " + week;
+    $("heroGreet").textContent = left===0 ? "今天的巡检全部交齐了" : "还有 " + left + " 个项目未提交";
+    $("nTotal").textContent = total; $("nDone").textContent = done; $("nLeft").textContent = left;
+    $("ringTxt").textContent = pct + "%";
+    $("ringArc").style.strokeDashoffset = String(194.8 * (1 - pct/100));
+
+    var chips = ["全部"].concat(DEPTS);
+    $("deptChips").innerHTML = chips.map(function(d){
+      return '<button class="chip'+(d===homeDept?" on":"")+'" data-dept="'+d+'">'+d+'</button>';
+    }).join("");
+    Array.prototype.forEach.call($("deptChips").querySelectorAll("[data-dept]"), function(b){
+      b.addEventListener("click", function(){ homeDept = b.getAttribute("data-dept"); renderHome(); });
+    });
+
+    $("taskTitle").textContent = (homeDept==="全部" ? "全部部门" : homeDept) + " · 今日项目";
+    var list = tasks.filter(function(t){ return homeDept==="全部" || t.dept===homeDept; });
+    list.sort(function(a,b){ return (taskRecord(a.id)?1:0) - (taskRecord(b.id)?1:0); });
+    $("taskList").innerHTML = list.map(function(t){
+      var rec = taskRecord(t.id);
+      var status = !rec ? '<span class="pill wait">未提交</span>'
+        : (rec.result==="bad" ? '<span class="pill bad">已提交 · 异常</span>' : '<span class="pill ok">已提交</span>');
+      var sub = rec ? (t.dept+" · "+rec.user+" "+rec.time+" 提交 · "+rec.photos.length+" 张照片")
+                    : (t.dept+" · "+t.place+" · "+t.freq);
+      var icCls = rec && rec.result==="bad" ? "ic bad" : "ic";
+      var ic = rec ? (rec.result==="bad" ? ICONS.warn : ICONS.check) : (PROJ_ICON[t.proj]||ICONS.cam);
+      return '<button class="task" data-task="'+t.id+'"><span class="'+icCls+'">'+ic+'</span>'
+        + '<span class="tt"><b>'+esc(t.proj)+'</b><span>'+esc(sub)+'</span></span>'
+        + status + '<span class="chev">'+ICONS.chev+'</span></button>';
+    }).join("") || '<div class="card empty">这个部门今天没有巡检项目</div>';
+    Array.prototype.forEach.call($("taskList").querySelectorAll("[data-task]"), function(b){
+      b.addEventListener("click", function(){
+        var t = tasks.filter(function(x){ return x.id===b.getAttribute("data-task"); })[0];
+        var rec = taskRecord(t.id);
+        if(rec) openDetail(rec.id); else openSubmitFor(t);
+      });
+    });
+    renderTabs();
+  }
+
+  /* ---------- 提交表单 ---------- */
+  var pendingTaskId = null;
+  function fillSelect(el, options, value){
+    el.innerHTML = options.map(function(o){ return '<option value="'+esc(o)+'">'+esc(o)+'</option>'; }).join("");
+    if(value) el.value = value;
+  }
+  function setResult(r){
+    formResult = r;
+    $("segOk").className = r==="ok" ? "on-ok" : "";
+    $("segBad").className = r==="bad" ? "on-bad" : "";
+    $("segOk").setAttribute("aria-pressed", r==="ok");
+    $("segBad").setAttribute("aria-pressed", r==="bad");
+    $("descHint").textContent = r==="bad" ? "异常必须填写" : "正常可不填";
+    if(r==="ok") $("f-desc").classList.remove("invalid");
+  }
+  function renderPhotos(){
+    var html = formPhotos.map(function(ph,i){ return photoHTML(ph,true,i); }).join("");
+    if(formPhotos.length < 6){
+      html += '<button type="button" class="add-ph" id="addPhotoBtn">'+ICONS.cam+'<span>添加照片</span></button>';
+    }
+    $("photoGrid").innerHTML = html;
+    $("photoCount").textContent = formPhotos.length ? ("已添加 "+formPhotos.length+" 张，最多 6 张") : "至少 1 张，最多 6 张";
+    var add = $("addPhotoBtn");
+    if(add) add.addEventListener("click", function(){ $("fileAlbum").click(); });
+    Array.prototype.forEach.call($("photoGrid").querySelectorAll("[data-del]"), function(b){
+      b.addEventListener("click", function(){
+        formPhotos.splice(Number(b.getAttribute("data-del")),1);
+        renderPhotos();
+      });
+    });
+    if(formPhotos.length) $("f-photos").classList.remove("invalid");
+  }
+  function openSubmitFor(task){
+    pendingTaskId = task ? task.id : null;
+    if(task){
+      $("inDept").value = task.dept;
+      $("inProj").value = task.proj;
+      $("inPlace").value = task.place;
+    } else if(profile.dept){
+      $("inDept").value = profile.dept;
+    }
+    $("inDate").value = TODAY;
+    if(profile.name) $("inUser").value = profile.name;
+    switchTab("submit");
+    toast(task ? ("已带好："+task.dept+" · "+task.proj) : "填写后点提交即可");
+  }
+  function addFiles(files){
+    var room = 6 - formPhotos.length;
+    if(room<=0){ toast("最多添加 6 张照片"); return; }
+    Array.prototype.slice.call(files,0,room).forEach(function(f){
+      if(!/^image\//.test(f.type)) return;
+      var reader = new FileReader();
+      reader.onload = function(){
+        formPhotos.push({src:String(reader.result), label:"实拍照片"});
+        renderPhotos();
+      };
+      reader.readAsDataURL(f);
+    });
+  }
+  function validate(){
+    var ok = true, firstBad = null;
+    function mark(id, bad){
+      $(id).classList.toggle("invalid", bad);
+      if(bad){ ok=false; if(!firstBad) firstBad=$(id); }
+    }
+    mark("f-dept", !$("inDept").value);
+    mark("f-proj", !$("inProj").value);
+    mark("f-date", !$("inDate").value);
+    mark("f-user", !$("inUser").value.trim());
+    mark("f-desc", formResult==="bad" && !$("inDesc").value.trim());
+    mark("f-photos", formPhotos.length===0);
+    if(firstBad) firstBad.scrollIntoView({behavior:"smooth", block:"center"});
+    return ok;
+  }
+  function submitForm(ev){
+    ev.preventDefault();
+    if(!validate()){ toast("还有必填项没填好"); return; }
+    var now = new Date();
+    var time = String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+    var rec = {
+      id:"r"+Date.now(), taskId:pendingTaskId,
+      dept:$("inDept").value, proj:$("inProj").value, date:$("inDate").value, time:time,
+      user:$("inUser").value.trim(), place:$("inPlace").value.trim(),
+      result:formResult, desc:$("inDesc").value.trim(),
+      photos:formPhotos.slice()
+    };
+    records.unshift(rec);
+    pendingTaskId = null;
+    formPhotos = []; renderPhotos();
+    $("inDesc").value = ""; setResult("ok");
+    $("successText").textContent = rec.dept+" · "+rec.proj+" 已记录，"+rec.photos.length+" 张照片随记录一起归档。";
+    $("successCard").innerHTML =
+      kv("部门 / 项目", rec.dept+" · "+rec.proj) + kv("巡检日期", fmtDate(rec.date)+" "+rec.time)
+      + kv("提交人", rec.user) + kv("地点", rec.place||"—")
+      + '<div class="kv"><span>巡检结果</span>'+resultPill(rec.result)+'</div>'
+      + kv("照片", rec.photos.length+" 张");
+    $("ovSuccess").classList.add("open");
+  }
+  function kv(k,v){ return '<div class="kv"><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>'; }
+
+  /* ---------- 记录 ---------- */
+  function renderRecords(){
+    var filters = ["全部","正常","异常"].concat(DEPTS);
+    $("recFilters").innerHTML = filters.map(function(f){
+      return '<button class="chip'+(f===recFilter?" on":"")+'" data-f="'+f+'">'+f+'</button>';
+    }).join("");
+    Array.prototype.forEach.call($("recFilters").querySelectorAll("[data-f]"), function(b){
+      b.addEventListener("click", function(){ recFilter=b.getAttribute("data-f"); renderRecords(); });
+    });
+    var q = $("recSearch").value.trim();
+    var list = records.filter(function(r){
+      if(recFilter==="正常" && r.result!=="ok") return false;
+      if(recFilter==="异常" && r.result!=="bad") return false;
+      if(DEPTS.indexOf(recFilter)>=0 && r.dept!==recFilter) return false;
+      if(q && (r.proj+r.dept+r.user+r.place).indexOf(q)<0) return false;
+      return true;
+    });
+    $("recCount").textContent = "共 "+list.length+" 条";
+    $("recList").innerHTML = list.map(function(r){
+      var thumb = r.photos[0] ? (r.photos[0].src ? '<img src="'+r.photos[0].src+'" alt="" />' : scene(r.photos[0].kind||"clean")) : "";
+      var when = r.date===TODAY ? "今天 "+r.time : fmtDate(r.date)+" "+r.time;
+      return '<button class="rec" data-rec="'+r.id+'"><span class="thumb">'+thumb+'</span>'
+        + '<span class="rt"><span class="l1"><b>'+esc(r.proj)+'</b>'+resultPill(r.result)+'</span>'
+        + '<span>'+esc(r.dept)+" · "+esc(r.user)+" · "+when+" · "+r.photos.length+' 张照片</span>'
+        + (r.desc ? '<span>'+esc(r.desc)+'</span>' : '<span>'+esc(r.place||"")+'</span>')
+        + '</span><span class="chev" style="color:var(--sub)">'+ICONS.chev+'</span></button>';
+    }).join("") || '<div class="card empty">没有符合条件的记录<br>换个筛选或搜索词试试</div>';
+    Array.prototype.forEach.call($("recList").querySelectorAll("[data-rec]"), function(b){
+      b.addEventListener("click", function(){ openDetail(b.getAttribute("data-rec")); });
+    });
+  }
+  function openDetail(id){
+    var r = records.filter(function(x){ return x.id===id; })[0];
+    if(!r) return;
+    $("detailBody").innerHTML =
+      '<div class="detail-photos">'+r.photos.map(function(ph){ return photoHTML(ph,false,0); }).join("")+'</div>'
+      + '<div class="card" style="margin-top:14px;padding:6px 16px">'
+      + kv("巡检项目", r.proj) + kv("部门", r.dept)
+      + kv("巡检日期", fmtDate(r.date)+" "+r.time)
+      + kv("提交人", r.user) + kv("巡检地点", r.place||"—")
+      + '<div class="kv"><span>巡检结果</span>'+resultPill(r.result)+'</div>'
+      + kv("问题说明", r.desc||"无")
+      + kv("照片归档名", r.date+"_"+r.dept+"_"+r.proj+"_"+r.user+"_01.jpg")
+      + '</div>'
+      + '<p class="demo-note">正式版里照片会按「日期_部门_项目_提交人」自动命名归档，后台可直接按这个规则找图。</p>';
+    $("ovDetail").classList.add("open");
+  }
+
+  /* ---------- 统计 ---------- */
+  function renderStats(){
+    var done = tasks.filter(function(t){ return taskRecord(t.id); }).length;
+    var total = tasks.length, left = total-done;
+    $("sRate").textContent = (total?Math.round(done/total*100):0)+"%";
+    $("sLeft").textContent = left;
+    var bad = records.filter(function(r){ return r.result==="bad"; });
+    $("sBad").textContent = bad.length;
+
+    $("deptBars").innerHTML = DEPTS.map(function(d){
+      var dt = tasks.filter(function(t){ return t.dept===d; });
+      var dd = dt.filter(function(t){ return taskRecord(t.id); }).length;
+      var pct = dt.length ? Math.round(dd/dt.length*100) : 100;
+      return '<div class="bar-row"><span class="nm">'+d+'</span><span class="bar"><i style="width:'+pct+'%"></i></span><span class="vl">'+dd+"/"+dt.length+" 项</span></div>";
+    }).join("");
+
+    var miss = tasks.filter(function(t){ return !taskRecord(t.id); });
+    $("missList").innerHTML = miss.length ? miss.map(function(t){
+      return '<div class="miss"><span class="grow"><b>'+esc(t.proj)+'</b><span>'+esc(t.dept)+" · "+esc(t.place)+'</span></span>'
+        + '<button class="go" data-miss="'+t.id+'">去提交</button></div>';
+    }).join("") : '<div class="empty" style="padding:18px">今天全部交齐，没有漏交</div>';
+    Array.prototype.forEach.call($("missList").querySelectorAll("[data-miss]"), function(b){
+      b.addEventListener("click", function(){
+        openSubmitFor(tasks.filter(function(x){ return x.id===b.getAttribute("data-miss"); })[0]);
+      });
+    });
+
+    $("badList").innerHTML = bad.length ? bad.map(function(r){
+      var thumb = r.photos[0] ? (r.photos[0].src ? '<img src="'+r.photos[0].src+'" alt="" />' : scene(r.photos[0].kind||"clean")) : "";
+      var when = r.date===TODAY ? "今天 "+r.time : fmtDate(r.date)+" "+r.time;
+      return '<button class="rec" data-bad="'+r.id+'"><span class="thumb">'+thumb+'</span>'
+        + '<span class="rt"><span class="l1"><b>'+esc(r.dept)+" · "+esc(r.proj)+'</b>'+resultPill("bad")+'</span>'
+        + '<span>'+esc(r.desc)+'</span><span>'+esc(r.user)+" · "+when+'</span></span></button>';
+    }).join("") : '<div class="card empty">暂无异常记录</div>';
+    Array.prototype.forEach.call($("badList").querySelectorAll("[data-bad]"), function(b){
+      b.addEventListener("click", function(){ openDetail(b.getAttribute("data-bad")); });
+    });
+  }
+  function exportCSV(){
+    var head = ["巡检日期","提交时间","部门","巡检项目","提交人","巡检地点","结果","问题说明","照片数"];
+    var lines = [head.join(",")].concat(records.map(function(r){
+      return [r.date,r.time,r.dept,r.proj,r.user,r.place,r.result==="bad"?"异常":"正常",r.desc,r.photos.length]
+        .map(function(v){ return '"'+String(v==null?"":v).replace(/"/g,'""')+'"'; }).join(",");
+    }));
+    var blob = new Blob(["\ufeff"+lines.join("\r\n")], {type:"text/csv;charset=utf-8"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "巡检记录_"+TODAY+".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+    toast("表格已导出，共 "+records.length+" 条记录");
+  }
+
+  /* ---------- 我的 ---------- */
+  function renderMine(){
+    $("avatar").textContent = profile.name ? profile.name.slice(0,1) : "周";
+    $("profileName").textContent = profile.name || "未绑定";
+    $("profileDept").textContent = profile.dept ? (profile.dept+" · 提交时自动带出") : "绑定后提交时自动带出部门和姓名";
+    $("menuRecVal").textContent = "共 "+records.length+" 条";
+  }
+
+  /* ---------- 初始化与事件 ---------- */
+  function initForm(){
+    fillSelect($("inDept"), DEPTS, profile.dept || DEPTS[0]);
+    fillSelect($("inProj"), PROJECTS, PROJECTS[0]);
+    fillSelect($("bindDept"), DEPTS, profile.dept || DEPTS[0]);
+    $("inDate").value = TODAY;
+    $("inUser").value = profile.name || "";
+    $("inPlace").value = "";
+    $("inDesc").value = "";
+    $("bindName").value = profile.name || "";
+    setResult("ok");
+    renderPhotos();
+  }
+  function tickClock(){
+    var n = new Date();
+    $("clock").textContent = String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0");
+  }
+  tickClock(); setInterval(tickClock, 30000);
+
+  $("segOk").addEventListener("click", function(){ setResult("ok"); });
+  $("segBad").addEventListener("click", function(){ setResult("bad"); $("inDesc").focus(); });
+  $("btnCamera").addEventListener("click", function(){ $("fileCamera").click(); });
+  $("btnAlbum").addEventListener("click", function(){ $("fileAlbum").click(); });
+  $("fileCamera").addEventListener("change", function(){ addFiles(this.files); this.value=""; });
+  $("fileAlbum").addEventListener("change", function(){ addFiles(this.files); this.value=""; });
+  $("btnSample").addEventListener("click", function(){
+    if(formPhotos.length>=6){ toast("最多添加 6 张照片"); return; }
+    var kind = SCENE_BY_PROJ[$("inProj").value] || "clean";
+    formPhotos.push({kind:kind, label:"示例照片"});
+    sampleIdx++;
+    renderPhotos();
+    toast("已添加示例照片，正式版这里是实拍图");
+  });
+  $("inProj").addEventListener("change", function(){ pendingTaskId = null; });
+  $("inDept").addEventListener("change", function(){ pendingTaskId = null; });
+  $("submitForm").addEventListener("submit", submitForm);
+  ["inDept","inProj","inDate","inUser","inDesc"].forEach(function(id){
+    $(id).addEventListener("input", function(){
+      var map = {inDept:"f-dept",inProj:"f-proj",inDate:"f-date",inUser:"f-user",inDesc:"f-desc"};
+      $(map[id]).classList.remove("invalid");
+    });
+  });
+  $("recSearch").addEventListener("input", renderRecords);
+  $("btnExport").addEventListener("click", exportCSV);
+  $("btnBind").addEventListener("click", function(){
+    var name = $("bindName").value.trim();
+    if(!name){ toast("请先填写姓名"); $("bindName").focus(); return; }
+    profile = {dept:$("bindDept").value, name:name};
+    $("inDept").value = profile.dept;
+    $("inUser").value = profile.name;
+    homeDept = profile.dept;
+    renderMine();
+    toast("已绑定："+profile.dept+" · "+profile.name);
+  });
+  $("menuRecords").addEventListener("click", function(){ switchTab("records"); });
+  $("menuStats").addEventListener("click", function(){ switchTab("stats"); });
+  $("menuReset").addEventListener("click", function(){
+    seed(); initForm(); $("recSearch").value=""; switchTab("home");
+    toast("已恢复示例数据");
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function(b){
+    b.addEventListener("click", function(){ b.closest(".overlay").classList.remove("open"); });
+  });
+  $("btnSuccHome").addEventListener("click", function(){ $("ovSuccess").classList.remove("open"); switchTab("home"); });
+  $("btnSuccRecords").addEventListener("click", function(){ $("ovSuccess").classList.remove("open"); switchTab("records"); });
+  $("btnSuccAgain").addEventListener("click", function(){ $("ovSuccess").classList.remove("open"); switchTab("submit"); });
+
+  initForm();
+  switchTab("home");
+})();
+</script>
+</body>
+</html>
